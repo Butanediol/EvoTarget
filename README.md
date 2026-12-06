@@ -10,6 +10,8 @@ EvoTarget 是《BALL x PIT》的简体中文模组。它可以追踪一个进化
 2. 点击「选择追踪目标」，按键盘 `F8`，或按手柄的上方面键（Steam Deck / Xbox 的 `Y`）。列表直接读取游戏配方，所以尚未发现的进化也会显示名称。用 `LB` / `RB`、键盘左右方向键或屏幕按钮切换，再按 `Y` 或 `F8` 确认。
 3. 升级或融合时，寻找带金框的卡片。
 
+![百科显示问号时，追踪列表仍可按名称浏览进化](images/encyclopedia-tracking.webp)
+
 再次对同一进化操作可取消追踪。追踪新目标会替换旧目标。目标会保存在 `BepInEx/config/local.ballxpit.evolutiontarget.cfg`，并在下次启动时恢复。也可以在配置内修改键盘快捷键。
 
 ## 安装

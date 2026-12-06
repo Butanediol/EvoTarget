@@ -187,24 +187,24 @@ public sealed class EvolutionTarget : BasePlugin
 
     private static void UpdateTracker(EncyclopediaUI ui)
     {
-        if (!ui.WrapperItems || !ui.ScrlDetails)
+        if (!ui.WrapperItems)
             return;
-        var parent = ui.ScrlDetails.transform.parent;
+        var parent = ui.WrapperItems.transform;
         if (!parent.Find(TrackerButton))
         {
             var font = ui.ItemInfPanel?.NameAutosizer?.Txt;
-            AddButton(TrackerButton, parent, new Vector2(0.18f, 0.01f), new Vector2(0.82f, 0.10f),
+            AddButton(TrackerButton, parent, new Vector2(0.60f, 0.03f), new Vector2(0.94f, 0.10f),
                 font, $"选择追踪目标 [{hotkey.Value} / Y]", (UnityAction)(() => OpenPicker(ui)));
         }
     }
 
     private static Transform FindPicker(EncyclopediaUI ui) =>
-        ui.ScrlDetails ? ui.ScrlDetails.transform.parent.Find(PickerName) : null;
+        ui.WrapperItems ? ui.WrapperItems.transform.Find(PickerName) : null;
 
     private static void OpenPicker(EncyclopediaUI ui)
     {
         var database = InfoDB.I;
-        if (!database || !ui.ScrlDetails)
+        if (!database || !ui.WrapperItems)
             return;
 
         PickerTargets.Clear();
@@ -223,9 +223,9 @@ public sealed class EvolutionTarget : BasePlugin
         var picker = FindPicker(ui);
         if (!picker)
         {
-            var parent = ui.ScrlDetails.transform.parent;
+            var parent = ui.WrapperItems.transform;
             var font = ui.ItemInfPanel?.NameAutosizer?.Txt;
-            var panel = NewRect(PickerName, parent, new Vector2(0.03f, 0.18f), new Vector2(0.97f, 0.80f));
+            var panel = NewRect(PickerName, parent, new Vector2(0.33f, 0.20f), new Vector2(0.90f, 0.80f));
             AddImage(panel, Background, raycast: true);
             MakeLabel(NewRect("Heading", panel, new Vector2(0f, 0.72f), new Vector2(1f, 0.98f)), font, 24).text = "选择追踪目标";
             MakeLabel(NewRect("Recipe", panel, new Vector2(0.03f, 0.40f), new Vector2(0.97f, 0.72f)), font, 28);
@@ -274,6 +274,7 @@ public sealed class EvolutionTarget : BasePlugin
         {
             var picker = FindPicker(__instance);
             if (picker) picker.gameObject.SetActive(false);
+            UpdateTracker(__instance);
         }
     }
 
