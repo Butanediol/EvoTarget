@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <UseSharedCompilation>false</UseSharedCompilation>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="EvolutionTarget.cs" />
+    <Reference Include="$(BepInEx)/core/BepInEx.Core.dll;$(BepInEx)/core/BepInEx.Unity.IL2CPP.dll;$(BepInEx)/core/0Harmony.dll;$(BepInEx)/core/Il2CppInterop.Runtime.dll" Private="false" />
+    <Reference Include="$(BepInEx)/interop/Assembly-CSharp.dll;$(BepInEx)/interop/Il2Cppmscorlib.dll;$(BepInEx)/interop/Unity.TextMeshPro.dll;$(BepInEx)/interop/UnityEngine.CoreModule.dll;$(BepInEx)/interop/UnityEngine.InputLegacyModule.dll;$(BepInEx)/interop/UnityEngine.UI.dll;$(BepInEx)/interop/UnityEngine.UIModule.dll;$(BepInEx)/interop/Sirenix.Serialization.dll" Private="false" />
+  </ItemGroup>
+</Project>
