@@ -11,7 +11,7 @@ using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
 
-[BepInPlugin(Id, "Evolution Target", "1.1.0")]
+[BepInPlugin(Id, "Evolution Target", "1.1.1")]
 public sealed class EvolutionTarget : BasePlugin
 {
     private const string Id = "local.ballxpit.evolutiontarget";
@@ -120,7 +120,7 @@ public sealed class EvolutionTarget : BasePlugin
             {
                 var card = cards[index];
                 if (card && card.gameObject.activeInHierarchy)
-                    MarkCard(card.Xfm ? card.Xfm : card.transform, card.TxtLvl, card.TgtInfo ? card.TgtInfo : choices[index]?.Info);
+                    MarkCard(card.Xfm ? card.Xfm : card.transform, card.TgtInfo ? card.TgtInfo : choices[index]?.Info);
             }
         }
         var evolutions = ui.EvoSelectBtns;
@@ -128,7 +128,7 @@ public sealed class EvolutionTarget : BasePlugin
         {
             foreach (var card in evolutions)
                 if (card && card.gameObject.activeInHierarchy && card.IsVisible())
-                    MarkCard(card.transform, card.TxtNumVotes, card.GetInfo());
+                    MarkCard(card.transform, card.GetInfo());
         }
     }
 
@@ -199,20 +199,19 @@ public sealed class EvolutionTarget : BasePlugin
             : $"设为追踪目标 [{hotkey.Value} / Y]";
     }
 
-    private static void MarkCard(Transform parent, TextMeshProUGUI template, UpgradeInfo info)
+    private static void MarkCard(Transform parent, UpgradeInfo info)
     {
         if (!parent)
             return;
         var marker = parent.Find(CardMarker);
         var slug = target.Value.Trim();
-        string text = null;
+        var highlight = false;
         if (slug.Length > 0 && info)
         {
             ResolveRecipe();
-            if (info.Slug == slug) text = "追踪目标";
-            else if (Materials.Contains(info.Slug)) text = "目标材料";
+            highlight = info.Slug == slug || Materials.Contains(info.Slug);
         }
-        if (text == null)
+        if (!highlight)
         {
             if (marker) marker.gameObject.SetActive(false);
             return;
@@ -224,12 +223,8 @@ public sealed class EvolutionTarget : BasePlugin
             AddImage(NewRect("Bottom", marker, Vector2.zero, new Vector2(1, 0.02f)), Gold);
             AddImage(NewRect("Left", marker, Vector2.zero, new Vector2(0.02f, 1)), Gold);
             AddImage(NewRect("Right", marker, new Vector2(0.98f, 0), Vector2.one), Gold);
-            var badge = NewRect("Badge", marker, new Vector2(0.06f, 0.78f), new Vector2(0.94f, 0.96f));
-            AddImage(badge, Background);
-            MakeLabel(badge, template, 20);
             logger.LogInfo($"Highlighted {info.Slug} for {slug}.");
         }
-        GetLabel(marker.Find("Badge/Label")).text = text;
         marker.gameObject.SetActive(true);
     }
 
@@ -265,14 +260,14 @@ public sealed class EvolutionTarget : BasePlugin
     private static class HeroCard
     {
         private static void Postfix(LevelUpBtn __instance, HeroInfo __1) =>
-            MarkCard(__instance.Xfm ? __instance.Xfm : __instance.transform, __instance.TxtLvl, __1);
+            MarkCard(__instance.Xfm ? __instance.Xfm : __instance.transform, __1);
     }
 
     [HarmonyPatch(typeof(LevelUpBtn), nameof(LevelUpBtn.SetPassive))]
     private static class PassiveCard
     {
         private static void Postfix(LevelUpBtn __instance, PassiveInfo __1) =>
-            MarkCard(__instance.Xfm ? __instance.Xfm : __instance.transform, __instance.TxtLvl, __1);
+            MarkCard(__instance.Xfm ? __instance.Xfm : __instance.transform, __1);
     }
 
     [HarmonyPatch(typeof(LevelUpUI), nameof(LevelUpUI.SetPage))]
@@ -291,13 +286,13 @@ public sealed class EvolutionTarget : BasePlugin
     private static class ResourceCard
     {
         private static void Postfix(LevelUpBtn __instance) =>
-            MarkCard(__instance.Xfm ? __instance.Xfm : __instance.transform, __instance.TxtLvl, null);
+            MarkCard(__instance.Xfm ? __instance.Xfm : __instance.transform, null);
     }
 
     [HarmonyPatch(typeof(EvoSelectBtn), nameof(EvoSelectBtn.SetEvo))]
     private static class FusionCard
     {
         private static void Postfix(EvoSelectBtn __instance, UpgradeChoice __1) =>
-            MarkCard(__instance.transform, __instance.TxtNumVotes, __1?.Info);
+            MarkCard(__instance.transform, __1?.Info);
     }
 }
