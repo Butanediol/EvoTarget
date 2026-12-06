@@ -6,11 +6,9 @@ EvoTarget 是《BALL x PIT》的简体中文模组。它可以追踪一个进化
 
 ## 使用方法
 
-1. 打开游戏内的「百科全书」，选中一个可以通过合成获得的进化道具。
-2. 点击「设为追踪目标」，按键盘 `F8`，或按手柄的**上方面键**（Steam Deck / Xbox 的 `Y`，PlayStation 的 `△`，Switch 的 `X`）。手柄可以用方向键或摇杆选中百科条目。
+1. 打开游戏内的「百科全书」，切到球或被动道具页。
+2. 点击「选择追踪目标」，按键盘 `F8`，或按手柄的上方面键（Steam Deck / Xbox 的 `Y`）。列表直接读取游戏配方，所以尚未发现的进化也会显示名称。用 `LB` / `RB`、键盘左右方向键或屏幕按钮切换，再按 `Y` 或 `F8` 确认。
 3. 升级或融合时，寻找带金框的卡片。
-
-![百科全书中的进化目标与快捷键](images/encyclopedia-tracking.webp)
 
 再次对同一进化操作可取消追踪。追踪新目标会替换旧目标。目标会保存在 `BepInEx/config/local.ballxpit.evolutiontarget.cfg`，并在下次启动时恢复。也可以在配置内修改键盘快捷键。
 
@@ -41,5 +39,5 @@ dotnet build EvolutionTarget.csproj -c Release -p:BepInEx="/path/to/BALLxPIT/Bep
 可以用同一打包脚本在本地生成 ZIP。产物位于 `dist/`。
 
 ```sh
-BEPINEX_PATH="/path/to/BALLxPIT/BepInEx" bash scripts/package-release.sh v1.1.1
+BEPINEX_PATH="/path/to/BALLxPIT/BepInEx" bash scripts/package-release.sh v1.2.0
 ```

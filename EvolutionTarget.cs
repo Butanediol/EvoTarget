@@ -11,12 +11,13 @@ using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
 
-[BepInPlugin(Id, "Evolution Target", "1.1.1")]
+[BepInPlugin(Id, "Evolution Target", "1.2.0")]
 public sealed class EvolutionTarget : BasePlugin
 {
     private const string Id = "local.ballxpit.evolutiontarget";
     private const string CardMarker = "EvolutionTargetCardMarker";
     private const string TrackerButton = "EvolutionTargetTrackerButton";
+    private const string PickerName = "EvolutionTargetPicker";
     private static readonly Color Gold = new(1f, 0.78f, 0.32f, 1f);
     private static readonly Color Background = new(0.14f, 0.08f, 0.06f, 0.97f);
     private static readonly HashSet<string> Materials = new(StringComparer.Ordinal);
@@ -25,11 +26,13 @@ public sealed class EvolutionTarget : BasePlugin
     private static ManualLogSource logger;
     private static InfoDB recipeDatabase;
     private static string resolvedSlug;
+    private static readonly List<(UpgradeInfo Info, string Name)> PickerTargets = new();
+    private static int pickerIndex;
 
     public override void Load()
     {
         target = Config.Bind("Tracking", "TargetSlug", "", "The tracked evolution. Set it in the Encyclopedia or enter its internal slug here.");
-        hotkey = Config.Bind("Tracking", "ToggleKey", KeyCode.F8, "Toggle tracking for the focused Encyclopedia evolution.");
+        hotkey = Config.Bind("Tracking", "ToggleKey", KeyCode.F8, "Open the target picker or select the displayed recipe.");
         logger = Log;
         new Harmony(Id).PatchAll(typeof(EvolutionTarget).Assembly);
         AddComponent<EncyclopediaShortcut>();
@@ -93,9 +96,8 @@ public sealed class EvolutionTarget : BasePlugin
         return selected && selected.gameObject.activeInHierarchy ? selected.TgtInf : null;
     }
 
-    private static void ToggleTarget(EncyclopediaUI ui)
+    private static void ToggleTarget(EncyclopediaUI ui, UpgradeInfo selected)
     {
-        var selected = FocusedRecipe(ui);
         if (!CanTrack(selected))
             return;
         target.Value = target.Value.Trim() == selected.Slug ? "" : selected.Slug;
@@ -171,32 +173,108 @@ public sealed class EvolutionTarget : BasePlugin
     private static TextMeshProUGUI GetLabel(Transform rect) =>
         new(rect.GetComponent(Il2CppType.Of<TextMeshProUGUI>()).Pointer);
 
+    private static RectTransform AddButton(string name, Transform parent, Vector2 min, Vector2 max,
+        TextMeshProUGUI font, string text, UnityAction clicked)
+    {
+        var rect = NewRect(name, parent, min, max);
+        var background = AddImage(rect, Background, raycast: true);
+        var button = rect.gameObject.AddComponent<Button>();
+        button.targetGraphic = background;
+        button.onClick.AddListener(clicked);
+        MakeLabel(rect, font, 22).text = text;
+        return rect;
+    }
+
     private static void UpdateTracker(EncyclopediaUI ui)
     {
-        if (!ui.ScrlDetails)
+        if (!ui.WrapperItems || !ui.ScrlDetails)
             return;
-        var parent = ui.ScrlDetails.transform;
-        var widget = parent.Find(TrackerButton);
-        var selected = FocusedRecipe(ui);
-        if (!CanTrack(selected))
+        var parent = ui.ScrlDetails.transform.parent;
+        if (!parent.Find(TrackerButton))
         {
-            if (widget) widget.gameObject.SetActive(false);
+            var font = ui.ItemInfPanel?.NameAutosizer?.Txt;
+            AddButton(TrackerButton, parent, new Vector2(0.18f, 0.01f), new Vector2(0.82f, 0.10f),
+                font, $"选择追踪目标 [{hotkey.Value} / Y]", (UnityAction)(() => OpenPicker(ui)));
+        }
+    }
+
+    private static Transform FindPicker(EncyclopediaUI ui) =>
+        ui.ScrlDetails ? ui.ScrlDetails.transform.parent.Find(PickerName) : null;
+
+    private static void OpenPicker(EncyclopediaUI ui)
+    {
+        var database = InfoDB.I;
+        if (!database || !ui.ScrlDetails)
             return;
-        }
-        if (!widget)
+
+        PickerTargets.Clear();
+        foreach (var hero in database.Heroes)
+            AddPickerTarget(hero);
+        foreach (var passive in database.Passives)
+            AddPickerTarget(passive);
+        if (PickerTargets.Count == 0)
+            return;
+
+        PickerTargets.Sort((left, right) => StringComparer.CurrentCulture.Compare(left.Name, right.Name));
+        var focused = FocusedRecipe(ui);
+        var slug = CanTrack(focused) ? focused.Slug : target.Value.Trim();
+        pickerIndex = Math.Max(0, PickerTargets.FindIndex(entry => entry.Info.Slug == slug));
+
+        var picker = FindPicker(ui);
+        if (!picker)
         {
-            var rect = NewRect(TrackerButton, parent, new Vector2(0.18f, 0.01f), new Vector2(0.82f, 0.10f));
-            var background = AddImage(rect, Background, raycast: true);
-            var button = rect.gameObject.AddComponent<Button>();
-            button.targetGraphic = background;
-            button.onClick.AddListener((UnityAction)(() => ToggleTarget(ui)));
-            MakeLabel(rect, ui.ItemInfPanel?.NameAutosizer?.Txt, 22);
-            widget = rect;
+            var parent = ui.ScrlDetails.transform.parent;
+            var font = ui.ItemInfPanel?.NameAutosizer?.Txt;
+            var panel = NewRect(PickerName, parent, new Vector2(0.03f, 0.18f), new Vector2(0.97f, 0.80f));
+            AddImage(panel, Background, raycast: true);
+            MakeLabel(NewRect("Heading", panel, new Vector2(0f, 0.72f), new Vector2(1f, 0.98f)), font, 24).text = "选择追踪目标";
+            MakeLabel(NewRect("Recipe", panel, new Vector2(0.03f, 0.40f), new Vector2(0.97f, 0.72f)), font, 28);
+            AddButton("Previous", panel, new Vector2(0.03f, 0.23f), new Vector2(0.48f, 0.41f), font,
+                "上一个 [LB]", (UnityAction)(() => StepPicker(panel, -1)));
+            AddButton("Next", panel, new Vector2(0.52f, 0.23f), new Vector2(0.97f, 0.41f), font,
+                "下一个 [RB]", (UnityAction)(() => StepPicker(panel, 1)));
+            AddButton("Confirm", panel, new Vector2(0.03f, 0.03f), new Vector2(0.64f, 0.21f), font,
+                "确认 / 取消追踪 [Y]", (UnityAction)(() => ConfirmPicker(ui, panel)));
+            AddButton("Close", panel, new Vector2(0.68f, 0.03f), new Vector2(0.97f, 0.21f), font,
+                "关闭 [X]", (UnityAction)(() => panel.gameObject.SetActive(false)));
+            picker = panel;
         }
-        widget.gameObject.SetActive(true);
-        GetLabel(widget.Find("Label")).text = target.Value.Trim() == selected.Slug
-            ? $"正在追踪 / 取消 [{hotkey.Value} / Y]"
-            : $"设为追踪目标 [{hotkey.Value} / Y]";
+        picker.SetAsLastSibling();
+        picker.gameObject.SetActive(true);
+        StepPicker(picker, 0);
+        logger.LogInfo($"Opened target picker with {PickerTargets.Count} evolutions.");
+    }
+
+    private static void AddPickerTarget(UpgradeInfo info)
+    {
+        if (!CanTrack(info) || !info.IsInGame)
+            return;
+        var name = I2.Loc.LocalizationManager.GetTranslation(info.GetNameSlug());
+        PickerTargets.Add((info, string.IsNullOrWhiteSpace(name) ? info.Name : name));
+    }
+
+    private static void StepPicker(Transform picker, int direction)
+    {
+        pickerIndex = (pickerIndex + direction + PickerTargets.Count) % PickerTargets.Count;
+        var entry = PickerTargets[pickerIndex];
+        var status = entry.Info.Slug == target.Value.Trim() ? " · 正在追踪" : "";
+        GetLabel(picker.Find("Recipe/Label")).text = $"{entry.Name}  {pickerIndex + 1}/{PickerTargets.Count}{status}";
+    }
+
+    private static void ConfirmPicker(EncyclopediaUI ui, Transform picker)
+    {
+        ToggleTarget(ui, PickerTargets[pickerIndex].Info);
+        picker.gameObject.SetActive(false);
+    }
+
+    [HarmonyPatch(typeof(EncyclopediaUI), nameof(EncyclopediaUI.Activate))]
+    private static class ResetPickerOnOpen
+    {
+        private static void Postfix(EncyclopediaUI __instance)
+        {
+            var picker = FindPicker(__instance);
+            if (picker) picker.gameObject.SetActive(false);
+        }
     }
 
     private static void MarkCard(Transform parent, UpgradeInfo info)
@@ -246,13 +324,21 @@ public sealed class EvolutionTarget : BasePlugin
 
         public void Update()
         {
-            var input = InputMgr.I;
-            if (!Input.GetKeyDown(hotkey.Value) && (!input || !input.IsFaceBtnDown(CardinalDir.kUp)))
-                return;
-
             var ui = EncyclopediaUI.I;
-            if (ui && ui.ScrlDetails && ui.ScrlDetails.gameObject.activeInHierarchy)
-                ToggleTarget(ui);
+            if (!ui || !ui.WrapperItems || !ui.WrapperItems.activeInHierarchy)
+                return;
+            var input = InputMgr.I;
+            var confirm = Input.GetKeyDown(hotkey.Value) || (input && input.IsFaceBtnDown(CardinalDir.kUp));
+            var picker = FindPicker(ui);
+            if (!picker || !picker.gameObject.activeInHierarchy)
+            {
+                if (confirm) OpenPicker(ui);
+                return;
+            }
+            if (confirm) ConfirmPicker(ui, picker);
+            else if (input && input.IsFaceBtnDown(CardinalDir.kLeft)) picker.gameObject.SetActive(false);
+            else if (Input.GetKeyDown(KeyCode.LeftArrow) || (input && input.IsBtnDown(ControllerBtn.kLeftBumper))) StepPicker(picker, -1);
+            else if (Input.GetKeyDown(KeyCode.RightArrow) || (input && input.IsBtnDown(ControllerBtn.kRightBumper))) StepPicker(picker, 1);
         }
     }
 
