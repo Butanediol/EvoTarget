@@ -12,7 +12,7 @@ EvoTarget 是《BALL x PIT》的简体中文模组。它可以追踪一个进化
 
 ![百科显示问号时，追踪列表仍可按名称浏览进化](images/encyclopedia-tracking.webp)
 
-再次对同一进化操作可取消追踪。追踪新目标会替换旧目标。目标会保存在 `BepInEx/config/local.ballxpit.evolutiontarget.cfg`，并在下次启动时恢复。也可以在配置内修改键盘快捷键。
+百科右下角会显示「未追踪」或「正在追踪：道具名」。重新打开列表时，列表会定位到当前目标。确认按钮会显示「开始追踪」或「取消追踪」。追踪新目标会替换旧目标。模组将目标和键盘快捷键保存在 `BepInEx/config/local.ballxpit.evolutiontarget.cfg`。
 
 ## 安装
 
@@ -41,5 +41,5 @@ dotnet build EvolutionTarget.csproj -c Release -p:BepInEx="/path/to/BALLxPIT/Bep
 可以用同一打包脚本在本地生成 ZIP。产物位于 `dist/`。
 
 ```sh
-BEPINEX_PATH="/path/to/BALLxPIT/BepInEx" bash scripts/package-release.sh v1.2.0
+BEPINEX_PATH="/path/to/BALLxPIT/BepInEx" bash scripts/package-release.sh v1.2.1
 ```

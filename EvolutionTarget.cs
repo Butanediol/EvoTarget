@@ -11,7 +11,7 @@ using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
 
-[BepInPlugin(Id, "Evolution Target", "1.2.0")]
+[BepInPlugin(Id, "Evolution Target", "1.2.1")]
 public sealed class EvolutionTarget : BasePlugin
 {
     private const string Id = "local.ballxpit.evolutiontarget";
@@ -26,6 +26,7 @@ public sealed class EvolutionTarget : BasePlugin
     private static ManualLogSource logger;
     private static InfoDB recipeDatabase;
     private static string resolvedSlug;
+    private static UpgradeInfo resolvedTarget;
     private static readonly List<(UpgradeInfo Info, string Name)> PickerTargets = new();
     private static int pickerIndex;
 
@@ -62,6 +63,7 @@ public sealed class EvolutionTarget : BasePlugin
             foreach (var passive in database.Passives)
                 if (passive && passive.Slug == slug) { root = passive; break; }
         }
+        resolvedTarget = root;
         if (CanTrack(root))
         {
             Materials.Add(slug);
@@ -190,12 +192,18 @@ public sealed class EvolutionTarget : BasePlugin
         if (!ui.WrapperItems)
             return;
         var parent = ui.WrapperItems.transform;
-        if (!parent.Find(TrackerButton))
+        var widget = parent.Find(TrackerButton);
+        if (!widget)
         {
             var font = ui.ItemInfPanel?.NameAutosizer?.Txt;
-            AddButton(TrackerButton, parent, new Vector2(0.60f, 0.03f), new Vector2(0.94f, 0.10f),
-                font, $"选择追踪目标 [{hotkey.Value} / Y]", (UnityAction)(() => OpenPicker(ui)));
+            widget = AddButton(TrackerButton, parent, new Vector2(0.60f, 0.03f), new Vector2(0.94f, 0.10f),
+                font, "", (UnityAction)(() => OpenPicker(ui)));
         }
+        var slug = target.Value.Trim();
+        ResolveRecipe();
+        GetLabel(widget.Find("Label")).text = slug.Length == 0
+            ? $"未追踪  [{hotkey.Value} / Y]"
+            : $"正在追踪: {(slug == resolvedSlug && resolvedTarget ? DisplayName(resolvedTarget) : slug)}  [{hotkey.Value} / Y]";
     }
 
     private static Transform FindPicker(EncyclopediaUI ui) =>
@@ -217,7 +225,9 @@ public sealed class EvolutionTarget : BasePlugin
 
         PickerTargets.Sort((left, right) => StringComparer.CurrentCulture.Compare(left.Name, right.Name));
         var focused = FocusedRecipe(ui);
-        var slug = CanTrack(focused) ? focused.Slug : target.Value.Trim();
+        var slug = target.Value.Trim();
+        if (slug.Length == 0 && CanTrack(focused))
+            slug = focused.Slug;
         pickerIndex = Math.Max(0, PickerTargets.FindIndex(entry => entry.Info.Slug == slug));
 
         var picker = FindPicker(ui);
@@ -225,17 +235,16 @@ public sealed class EvolutionTarget : BasePlugin
         {
             var parent = ui.WrapperItems.transform;
             var font = ui.ItemInfPanel?.NameAutosizer?.Txt;
-            var panel = NewRect(PickerName, parent, new Vector2(0.33f, 0.20f), new Vector2(0.90f, 0.80f));
+            var panel = NewRect(PickerName, parent, new Vector2(0.60f, 0.105f), new Vector2(0.94f, 0.255f));
             AddImage(panel, Background, raycast: true);
-            MakeLabel(NewRect("Heading", panel, new Vector2(0f, 0.72f), new Vector2(1f, 0.98f)), font, 24).text = "选择追踪目标";
-            MakeLabel(NewRect("Recipe", panel, new Vector2(0.03f, 0.40f), new Vector2(0.97f, 0.72f)), font, 28);
-            AddButton("Previous", panel, new Vector2(0.03f, 0.23f), new Vector2(0.48f, 0.41f), font,
-                "上一个 [LB]", (UnityAction)(() => StepPicker(panel, -1)));
-            AddButton("Next", panel, new Vector2(0.52f, 0.23f), new Vector2(0.97f, 0.41f), font,
-                "下一个 [RB]", (UnityAction)(() => StepPicker(panel, 1)));
-            AddButton("Confirm", panel, new Vector2(0.03f, 0.03f), new Vector2(0.64f, 0.21f), font,
-                "确认 / 取消追踪 [Y]", (UnityAction)(() => ConfirmPicker(ui, panel)));
-            AddButton("Close", panel, new Vector2(0.68f, 0.03f), new Vector2(0.97f, 0.21f), font,
+            MakeLabel(NewRect("Recipe", panel, new Vector2(0.15f, 0.44f), new Vector2(0.85f, 1f)), font, 20);
+            AddButton("Previous", panel, new Vector2(0.01f, 0.44f), new Vector2(0.15f, 1f), font,
+                "LB", (UnityAction)(() => StepPicker(panel, -1)));
+            AddButton("Next", panel, new Vector2(0.85f, 0.44f), new Vector2(0.99f, 1f), font,
+                "RB", (UnityAction)(() => StepPicker(panel, 1)));
+            AddButton("Confirm", panel, new Vector2(0.03f, 0.02f), new Vector2(0.64f, 0.44f), font,
+                "开始追踪 [Y]", (UnityAction)(() => ConfirmPicker(ui, panel)));
+            AddButton("Close", panel, new Vector2(0.68f, 0.02f), new Vector2(0.97f, 0.44f), font,
                 "关闭 [X]", (UnityAction)(() => panel.gameObject.SetActive(false)));
             picker = panel;
         }
@@ -249,16 +258,24 @@ public sealed class EvolutionTarget : BasePlugin
     {
         if (!CanTrack(info) || !info.IsInGame)
             return;
-        var name = I2.Loc.LocalizationManager.GetTranslation(info.GetNameSlug());
-        PickerTargets.Add((info, string.IsNullOrWhiteSpace(name) ? info.Name : name));
+        PickerTargets.Add((info, DisplayName(info)));
+    }
+
+    private static string DisplayName(UpgradeInfo info)
+    {
+        var term = info.GetNameSlug();
+        var name = I2.Loc.LocalizationManager.GetTranslation(term);
+        return string.IsNullOrWhiteSpace(name) || name == term ? info.Name : name;
     }
 
     private static void StepPicker(Transform picker, int direction)
     {
         pickerIndex = (pickerIndex + direction + PickerTargets.Count) % PickerTargets.Count;
         var entry = PickerTargets[pickerIndex];
-        var status = entry.Info.Slug == target.Value.Trim() ? " · 正在追踪" : "";
+        var isTracked = entry.Info.Slug == target.Value.Trim();
+        var status = isTracked ? "  正在追踪" : "";
         GetLabel(picker.Find("Recipe/Label")).text = $"{entry.Name}  {pickerIndex + 1}/{PickerTargets.Count}{status}";
+        GetLabel(picker.Find("Confirm/Label")).text = isTracked ? "取消追踪 [Y]" : "开始追踪 [Y]";
     }
 
     private static void ConfirmPicker(EncyclopediaUI ui, Transform picker)
