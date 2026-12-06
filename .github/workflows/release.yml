@@ -1,0 +1,78 @@
+name: Release EvoTarget
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (for example, v1.1.1)
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a version tag on master
+        shell: bash
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor "refs/tags/$RELEASE_TAG^{commit}" HEAD
+
+  build:
+    needs: validate
+    runs-on: [self-hosted, linux, x64, evotarget-build]
+    permissions:
+      contents: read
+    env:
+      BEPINEX_PATH: ${{ vars.EVOTARGET_BEPINEX_PATH }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      - name: Compile and package the plugin
+        run: bash scripts/package-release.sh "$RELEASE_TAG"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evotarget-release
+          path: dist/EvoTarget-${{ env.RELEASE_TAG }}.zip
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: evotarget-release
+      - name: Publish the verified tag and installable ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          archive="EvoTarget-$RELEASE_TAG.zip"
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$archive" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$RELEASE_TAG" "$archive" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "EvoTarget $RELEASE_TAG"
+          fi
